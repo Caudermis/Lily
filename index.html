@@ -7,6 +7,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
+.i{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.i img{pointer-events:none}
 .i.f{display:block}.i.f img{display:block;width:auto;height:auto;max-width:100%;max-height:320px;margin:0 auto 8px}
 #map{height:320px;border-radius:16px;isolation:isolate}nav{z-index:1000}h2{width:fit-content;background:var(--bg);border-radius:10px;padding:0 8px}
 #bg{position:fixed;inset:0;z-index:-1;overflow:hidden}#bg img{position:absolute;width:42vw;max-width:220px;background:#fff;padding:8px 8px 28px;box-shadow:0 4px 14px #56343f44;opacity:.6}
@@ -52,7 +53,7 @@ async function push(){try{if(await Notification.requestPermission()!='granted')r
 async function out(){await db.auth.signOut();localStorage.removeItem('lily');location.reload()}
 function msg(t){$('#d').innerHTML=`<p>${t}</p><button onclick="d.close()">Cerrar</button>`;$('#d').open||$('#d').showModal()}
 const d=$('#d'),iso=x=>new Date(x-x.getTimezoneOffset()*6e4).toISOString().slice(0,10);
-const card=x=>`<button class="i ${x.img?'f':''}" onclick="edit('${esc(x.id)}')">${x.img?`<img src="${esc(x.img)}" alt="">`:`<span>${T[x.type][0]}</span>`}<div><b>${esc(x.title)}</b><small>${esc([x.cat,x.state,x.date,x.goal?(x.prog||0)+'/'+x.goal:''].filter(Boolean).join(', '))}</small></div><span>${x.fav?'💖':''}</span></button>`;
+const card=x=>`<button class="i ${x.img?'f':''}" data-id="${esc(x.id)}" onclick="show('${esc(x.id)}')">${x.img?`<img src="${esc(x.img)}" alt="">`:`<span>${T[x.type][0]}</span>`}<div><b>${esc(x.title)}</b><small>${esc([x.cat,x.state,x.date,x.goal?(x.prog||0)+'/'+x.goal:''].filter(Boolean).join(', '))}</small></div><span>${x.fav?'💖':''}</span></button>`;
 const list=(a,v='Aún no hay nada. Pulsa Añadir.')=>a.map(card).join('')||`<p>${v}</p>`;
 const pend=t=>data.filter(x=>x.type==t&&!done.includes(x.state));
 const next=()=>data.filter(x=>x.date>=iso(new Date())&&x.type!='recuerdo').sort((a,b)=>a.date.localeCompare(b.date));
@@ -67,6 +68,18 @@ async function locate(x){const q=x.place||x.title;if(x.type!='destino'||x.lat&&x
 try{const[r]=await(await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q))).json();if(r){x.lat=+r.lat;x.lon=+r.lon;x.geo=q}else{delete x.lat;msg('No encuentro ese lugar en el mapa. Escribe la ciudad en «Lugar».')}}catch(e){msg('No se ha podido ubicar en el mapa.')}}
 function news(){let seen=[];try{seen=JSON.parse(localStorage.seen||'[]')}catch(e){}const a=data.filter(x=>x.type=='deseo'&&x.by&&x.by!=user&&!seen.includes(x.id)&&!done.includes(x.state));if(!a.length||d.open)return;
 msg(a.map(x=>`💗 <b>${esc(x.by)}</b> ${x.cat=='Antojo'?'tiene un antojo':'quiere ('+esc(x.cat.toLowerCase())+')'}: ${esc(x.title)}`).join('<br>'));try{localStorage.seen=JSON.stringify([...seen,...a.map(x=>x.id)])}catch(e){}}
+function show(id){const x=data.find(y=>y.id==id);if(!x)return;
+d.innerHTML=`<h2>${esc(x.title)}</h2>${x.img?`<img alt="" src="${esc(x.img)}" style="display:block;width:100%;max-height:65vh;object-fit:contain">`:''}${x.type=='destino'&&x.lat?'<div id="vmap" style="height:50vh;border-radius:16px;isolation:isolate"></div>':''}
+<p>${esc([x.cat,x.state,x.date,x.place,x.price?x.price+' €':'',x.goal?(x.prog||0)+'/'+x.goal:''].filter(Boolean).join(', '))}</p><p style="white-space:pre-wrap">${esc(x.notes)}</p>
+${x.type=='cine'?`<p>Él: ${esc(x.r1||'-')}, ella: ${esc(x.r2||'-')}, juntos: ${esc(x.rc||'-')}</p>`:''}${/^https?:\/\//.test(x.link)?`<p><a href="${esc(x.link)}" target="_blank" rel="noopener">Abrir enlace</a></p>`:''}
+<small>Mantén pulsada la tarjeta para editar.</small><p><button onclick="d.close()">Cerrar</button></p>`;d.open||d.showModal();
+if(window.L&&$('#vmap')){const m=L.map('vmap').setView([x.lat,x.lon],11);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',crossOrigin:true}).addTo(m);L.marker([x.lat,x.lon]).addTo(m);setTimeout(()=>m.invalidateSize(),100)}}
+let timer,held,start0;
+addEventListener('pointerdown',e=>{held=false;clearTimeout(timer);const c=e.target.closest('[data-id]');if(!c)return;start0=[e.clientX,e.clientY];timer=setTimeout(()=>{held=true;edit(c.dataset.id)},550)});
+addEventListener('pointermove',e=>{if(start0&&Math.hypot(e.clientX-start0[0],e.clientY-start0[1])>10)clearTimeout(timer)});
+for(const n of['pointerup','pointercancel'])addEventListener(n,()=>clearTimeout(timer));
+addEventListener('click',e=>{if(held){held=false;e.preventDefault();e.stopPropagation()}},true);
+addEventListener('contextmenu',e=>{const c=e.target.closest('[data-id]');if(!c)return;e.preventDefault();clearTimeout(timer);if(!held){held=e.button!=2;edit(c.dataset.id)}});
 function go(v){view=v;q='';render();scrollTo(0,0)}
 function render(){let h;
 if(view=='inicio'){h=`<h1>Lily</h1><h2>Próximamente</h2>${list(next().slice(0,3),'Sin fechas a la vista.')}`;
@@ -102,7 +115,7 @@ ${/^https?:\/\//.test(x.link)?`<p><a href="${esc(x.link)}" target="_blank" rel="
 ${x.by?`<small>Añadido por ${esc(x.by)}</small>`:''}<label><input type="checkbox" name="fav" style="width:auto" ${x.fav?'checked':''}> Favorito</label>
 <p class="row"><button class="p">Guardar</button><button type="button" onclick="d.close()">Cancelar</button>${x.id?`<button type="button" onclick="del(this)">Eliminar</button>`:''}</p></form>`;d.open||d.showModal()}
 function photo(f){if(!f)return;const i=new Image,u=new FileReader;u.onload=()=>i.src=u.result;i.onload=()=>{const c=document.createElement('canvas'),k=Math.min(1,600/Math.max(i.width,i.height));c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);cur.img=c.toDataURL('image/jpeg',.7)};u.readAsDataURL(f)}
-async function ok(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const x={...cur,...f,fav:!!f.fav,id:cur.id||crypto.randomUUID(),by:cur.by||user,edited:user,created:cur.created||new Date().toISOString()};const n=data.findIndex(y=>y.id==x.id);n<0?data.push(x):data[n]=x;const isNew=!cur.id;d.close();await locate(x);render();if(await save([x])&&isNew&&x.type=='deseo')db.functions.invoke('push',{body:{id:x.id}})}
+async function ok(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const x={...cur,...f,fav:!!f.fav,id:cur.id||crypto.randomUUID(),by:cur.by||user,edited:user,created:cur.created||new Date().toISOString()};const n=data.findIndex(y=>y.id==x.id);n<0?data.push(x):data[n]=x;const isNew=!cur.id;d.close();await locate(x);render();if(await save([x])&&isNew&&x.type=='deseo'){const{error}=await db.functions.invoke('push',{body:{id:x.id}});if(error)msg('Guardado, pero el aviso no se ha enviado. Código: '+(error.context?.status||'sin respuesta'))}}
 function del(b){if(!b.dataset.s){b.dataset.s=1;b.textContent='¿Seguro? Eliminar';return}db.from('items').delete().eq('id',cur.id).then(({error})=>{if(error)return msg('No se ha eliminado.');data=data.filter(x=>x.id!=cur.id);cache();d.close();render()})}
 async function imp(){try{const a=JSON.parse($('#bk').value);if(!Array.isArray(a)||!a.every(x=>x&&x.id&&T[x.type]))throw 0;const m=new Map([...data,...a].map(x=>[x.id,x]));data=[...m.values()];render();if(await save(a))msg('Copia importada.')}catch(e){msg('Ese texto no es una copia de Lily.')}}
 start();if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
