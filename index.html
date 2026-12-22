@@ -5,7 +5,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#fdf0f4">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
+.i.f{display:block}.i.f img{display:block;width:auto;height:auto;max-width:100%;max-height:320px;margin:0 auto 8px}
+#map{height:320px;border-radius:16px;isolation:isolate}nav{z-index:1000}h2{width:fit-content;background:var(--bg);border-radius:10px;padding:0 8px}
+#bg{position:fixed;inset:0;z-index:-1;overflow:hidden}#bg img{position:absolute;width:42vw;max-width:220px;background:#fff;padding:8px 8px 28px;box-shadow:0 4px 14px #56343f44;opacity:.6}
+
 :root{color-scheme:light;--bg:#fdf0f4;--card:#fff;--ink:#56343f;--soft:#8d6a76;--rose:#f6c3d3;--deep:#a8456a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}*{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.45 Quicksand,system-ui,sans-serif}
@@ -22,7 +27,7 @@ nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);b
 nav button{flex:1;border:0;padding:6px 0;font-size:.75rem}nav button.on{background:var(--rose);font-weight:700}
 dialog{border:0;border-radius:22px;width:min(94vw,460px);color:var(--ink);padding:18px}dialog::backdrop{background:#56343f77}
 label{display:block;margin-top:10px;font-size:.9rem}
-</style></head><body><main id="m"></main><nav id="n"></nav><dialog id="d"></dialog>
+</style></head><body><div id="bg"></div><main id="m"></main><nav id="n"></nav><dialog id="d"></dialog>
 <script>
 const T={plan:['🗓️','Planes','Cita,Ocio,Restaurante,Deporte,Escapada,Especial','Pendiente,En planificación,Programado,Realizado,Descartado'],
 cine:['🎬','Cine','Película,Serie','Pendiente,En curso,Visto'],
@@ -39,17 +44,29 @@ const db=supabase.createClient('https://nkfyqxktqlmqqayefvjw.supabase.co','sb_pu
 let user;
 function cache(){try{localStorage.lily=JSON.stringify(data)}catch(e){}}
 async function save(a){cache();const{error}=await db.from('items').upsert(a.map(x=>({id:x.id,data:x})));if(error){msg('No se ha guardado. Revisa la conexión.');return false}return true}
-async function load(){const{data:r,error}=await db.from('items').select('data');if(error)return;data=r.map(x=>x.data);cache();if(!/INPUT|TEXTAREA/.test(document.activeElement.tagName))render()}
+async function load(){const{data:r,error}=await db.from('items').select('data');if(error)return;data=r.map(x=>x.data);cache();if(!/INPUT|TEXTAREA/.test(document.activeElement.tagName))render();news()}
 function login(){$('#n').hidden=true;$('#m').innerHTML=`<h1>Lily</h1><form onsubmit="enter(event)"><label>Email<input name="email" type="email" required></label><label>Contraseña<input name="password" type="password" required></label><p><button class="p">Entrar</button></p></form>`}
 async function enter(e){e.preventDefault();const{error}=await db.auth.signInWithPassword(Object.fromEntries(new FormData(e.target)));if(error)return msg('Email o contraseña incorrectos, o sin conexión.');start()}
 async function start(){const{data:{session}}=await db.auth.getSession();if(!session)return login();user=session.user.email.split('@')[0];$('#n').hidden=false;render();load();db.channel('lily').on('postgres_changes',{event:'*',schema:'public',table:'items'},load).subscribe();addEventListener('focus',load)}
+async function push(){try{if(await Notification.requestPermission()!='granted')return msg('Permiso de notificaciones denegado.');const r=await navigator.serviceWorker.ready;const old=await r.pushManager.getSubscription();if(old)await old.unsubscribe();const sub=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:'BDm2ouzKjPBi7ETabiw74oti46-YSFlE0Lx6hn4-47UUwyITFTPVr0omIZDc8VhiBd8E9twF_R4XA9G6pTeP64U'});const{error}=await db.from('subs').upsert({endpoint:sub.endpoint,sub:sub.toJSON()});msg(error?'No se ha podido activar.':'Avisos activados.')}catch(e){msg('Este móvil no lo permite. En iPhone, abre Lily desde la pantalla de inicio.')}}
 async function out(){await db.auth.signOut();localStorage.removeItem('lily');location.reload()}
 function msg(t){$('#d').innerHTML=`<p>${t}</p><button onclick="d.close()">Cerrar</button>`;$('#d').open||$('#d').showModal()}
 const d=$('#d'),iso=x=>new Date(x-x.getTimezoneOffset()*6e4).toISOString().slice(0,10);
-const card=x=>`<button class="i" onclick="edit('${esc(x.id)}')">${x.img?`<img src="${esc(x.img)}" alt="">`:`<span>${T[x.type][0]}</span>`}<div><b>${esc(x.title)}</b><small>${esc([x.cat,x.state,x.date,x.goal?(x.prog||0)+'/'+x.goal:''].filter(Boolean).join(', '))}</small></div><span>${x.fav?'💖':''}</span></button>`;
+const card=x=>`<button class="i ${x.img?'f':''}" onclick="edit('${esc(x.id)}')">${x.img?`<img src="${esc(x.img)}" alt="">`:`<span>${T[x.type][0]}</span>`}<div><b>${esc(x.title)}</b><small>${esc([x.cat,x.state,x.date,x.goal?(x.prog||0)+'/'+x.goal:''].filter(Boolean).join(', '))}</small></div><span>${x.fav?'💖':''}</span></button>`;
 const list=(a,v='Aún no hay nada. Pulsa Añadir.')=>a.map(card).join('')||`<p>${v}</p>`;
 const pend=t=>data.filter(x=>x.type==t&&!done.includes(x.state));
 const next=()=>data.filter(x=>x.date>=iso(new Date())&&x.type!='recuerdo').sort((a,b)=>a.date.localeCompare(b.date));
+const spots={};let map;
+function polaroids(){const a=view=='inicio'?data.filter(x=>x.type=='recuerdo'&&x.img):[];for(const x of a)spots[x.id]??={k:Math.random(),x:Math.random()*62,y:Math.random()*70,r:Math.random()*30-15};
+$('#bg').innerHTML=a.sort((p,q)=>spots[p.id].k-spots[q.id].k).slice(0,7).map(x=>{const p=spots[x.id];return`<img alt="" src="${esc(x.img)}" style="left:${p.x}%;top:${p.y}%;transform:rotate(${p.r}deg)">`}).join('')}
+function drawMap(){$('#m h2').insertAdjacentHTML('afterend','<div id="map"></div>');if(!window.L)return;map&&map.remove();map=L.map('map').setView([40,-3.7],5);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',crossOrigin:true}).addTo(map);
+const pins=data.filter(x=>x.type=='destino'&&x.lat);for(const x of pins)L.marker([x.lat,x.lon]).addTo(map).bindPopup(esc(x.title));
+if(pins.length)map.fitBounds(pins.map(x=>[x.lat,x.lon]),{maxZoom:6,padding:[30,30]})}
+async function locate(x){const q=x.place||x.title;if(x.type!='destino'||x.lat&&x.geo==q)return;
+try{const[r]=await(await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q))).json();if(r){x.lat=+r.lat;x.lon=+r.lon;x.geo=q}else{delete x.lat;msg('No encuentro ese lugar en el mapa. Escribe la ciudad en «Lugar».')}}catch(e){msg('No se ha podido ubicar en el mapa.')}}
+function news(){let seen=[];try{seen=JSON.parse(localStorage.seen||'[]')}catch(e){}const a=data.filter(x=>x.type=='deseo'&&x.by&&x.by!=user&&!seen.includes(x.id)&&!done.includes(x.state));if(!a.length||d.open)return;
+msg(a.map(x=>`💗 <b>${esc(x.by)}</b> ${x.cat=='Antojo'?'tiene un antojo':'quiere ('+esc(x.cat.toLowerCase())+')'}: ${esc(x.title)}`).join('<br>'));try{localStorage.seen=JSON.stringify([...seen,...a.map(x=>x.id)])}catch(e){}}
 function go(v){view=v;q='';render();scrollTo(0,0)}
 function render(){let h;
 if(view=='inicio'){h=`<h1>Lily</h1><h2>Próximamente</h2>${list(next().slice(0,3),'Sin fechas a la vista.')}`;
@@ -61,9 +78,9 @@ h=`<div class="row"><button onclick="mv(-1)" aria-label="Mes anterior">‹</butt
 for(let i=1;i<=new Date(y,m+1,0).getDate();i++){const s=iso(new Date(y,m,i));h+=`<button class="${data.some(x=>x.date==s)?'e':''}" onclick="day('${s}')">${i}</button>`}
 h+=`</div><h2>Próximos</h2>${list(next(),'Sin fechas a la vista.')}`}
 else if(view=='ins')h=`<h2>Inspiración</h2>${inspi()}`;
-else if(view=='mas')h=`<h2>Favoritos</h2>${list(data.filter(x=>x.fav),'Marca algo como favorito.')}<h2>Copia de seguridad</h2><p><button onclick="out()">Cerrar sesión</button></p><textarea id="bk" rows="4" placeholder="Pega aquí una copia"></textarea><p class="row"><button onclick="bk.value=JSON.stringify(data);bk.select()">Crear copia</button><button onclick="imp()">Importar copia</button></p>`;
+else if(view=='mas')h=`<h2>Favoritos</h2>${list(data.filter(x=>x.fav),'Marca algo como favorito.')}<h2>Copia de seguridad</h2><p><button class="p" onclick="push()">Activar avisos</button> <button onclick="out()">Cerrar sesión</button></p><textarea id="bk" rows="4" placeholder="Pega aquí una copia"></textarea><p class="row"><button onclick="bk.value=JSON.stringify(data);bk.select()">Crear copia</button><button onclick="imp()">Importar copia</button></p>`;
 else h=`<h2>${T[view][0]} ${T[view][1]}</h2>${list(data.filter(x=>x.type==view).sort((a,b)=>done.includes(a.state)-done.includes(b.state)||(b.date||'').localeCompare(a.date||'')))}`;
-$('#m').innerHTML=h;
+$('#m').innerHTML=h;polaroids();if(view=='destino')drawMap();
 $('#n').innerHTML=[['inicio','🏠','Inicio'],['col','🗂️','Colecciones'],['add','➕','Añadir'],['cal','📅','Calendario'],['mas','⋯','Más']].map(([v,i,n])=>`<button class="${view==v?'on':''}" onclick="${v=='add'?'add()':`go('${v}')`}">${i}<br>${n}</button>`).join('')}
 function inspi(){const a=['plan','cine','destino'].flatMap(pend),x=a.find(x=>x.id==pick);return(x?card(x):'')+(a.length?`<button class="p" onclick="roll()">Sorpréndenos</button>`:'<p>Añade planes, pelis o destinos.</p>')}
 function roll(){const a=['plan','cine','destino'].flatMap(pend).filter(x=>a1(x));const b=a.length?a:['plan','cine','destino'].flatMap(pend);pick=b[Math.random()*b.length|0].id;render()}
@@ -85,7 +102,7 @@ ${/^https?:\/\//.test(x.link)?`<p><a href="${esc(x.link)}" target="_blank" rel="
 ${x.by?`<small>Añadido por ${esc(x.by)}</small>`:''}<label><input type="checkbox" name="fav" style="width:auto" ${x.fav?'checked':''}> Favorito</label>
 <p class="row"><button class="p">Guardar</button><button type="button" onclick="d.close()">Cancelar</button>${x.id?`<button type="button" onclick="del(this)">Eliminar</button>`:''}</p></form>`;d.open||d.showModal()}
 function photo(f){if(!f)return;const i=new Image,u=new FileReader;u.onload=()=>i.src=u.result;i.onload=()=>{const c=document.createElement('canvas'),k=Math.min(1,600/Math.max(i.width,i.height));c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);cur.img=c.toDataURL('image/jpeg',.7)};u.readAsDataURL(f)}
-function ok(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const x={...cur,...f,fav:!!f.fav,id:cur.id||crypto.randomUUID(),by:cur.by||user,edited:user,created:cur.created||new Date().toISOString()};const n=data.findIndex(y=>y.id==x.id);n<0?data.push(x):data[n]=x;d.close();render();save([x])}
+async function ok(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const x={...cur,...f,fav:!!f.fav,id:cur.id||crypto.randomUUID(),by:cur.by||user,edited:user,created:cur.created||new Date().toISOString()};const n=data.findIndex(y=>y.id==x.id);n<0?data.push(x):data[n]=x;const isNew=!cur.id;d.close();await locate(x);render();if(await save([x])&&isNew&&x.type=='deseo')db.functions.invoke('push',{body:{id:x.id}})}
 function del(b){if(!b.dataset.s){b.dataset.s=1;b.textContent='¿Seguro? Eliminar';return}db.from('items').delete().eq('id',cur.id).then(({error})=>{if(error)return msg('No se ha eliminado.');data=data.filter(x=>x.id!=cur.id);cache();d.close();render()})}
 async function imp(){try{const a=JSON.parse($('#bk').value);if(!Array.isArray(a)||!a.every(x=>x&&x.id&&T[x.type]))throw 0;const m=new Map([...data,...a].map(x=>[x.id,x]));data=[...m.values()];render();if(await save(a))msg('Copia importada.')}catch(e){msg('Ese texto no es una copia de Lily.')}}
 start();if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
