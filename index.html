@@ -70,11 +70,11 @@ function roll(){const a=['plan','cine','destino'].flatMap(pend).filter(x=>a1(x))
 const a1=x=>x.id!=pick;
 function find(){$('#r').innerHTML=q?list(data.filter(x=>(x.title+' '+(x.notes||'')).toLowerCase().includes(q.toLowerCase())),'Sin resultados.'):''}
 function mv(n){month=new Date(month.getFullYear(),month.getMonth()+n,1);render()}
-function day(s){d.innerHTML=`<h2>${s}</h2>${list(data.filter(x=>x.date==s),'Nada este día.')}<button class="p" onclick="form({type:'evento',date:'${s}'})">Añadir fecha</button> <button onclick="d.close()">Cerrar</button>`;d.showModal()}
-function add(){if(T[view])return form({type:view});d.innerHTML=`<h2>Añadir</h2><div class="g">${Object.keys(T).map(t=>`<button onclick="form({type:'${t}'})">${T[t][0]} ${T[t][1]}</button>`).join('')}</div><p><button onclick="d.close()">Cerrar</button></p>`;d.showModal()}
-function edit(id){form(data.find(x=>x.id==id))}
+function day(s){d.innerHTML=`<h2>${s}</h2>${list(data.filter(x=>x.date==s),'Nada este día.')}<button class="p" onclick="openForm({type:'evento',date:'${s}'})">Añadir fecha</button> <button onclick="d.close()">Cerrar</button>`;d.showModal()}
+function add(){if(T[view])return openForm({type:view});d.innerHTML=`<h2>Añadir</h2><div class="g">${Object.keys(T).map(t=>`<button onclick="openForm({type:'${t}'})">${T[t][0]} ${T[t][1]}</button>`).join('')}</div><p><button onclick="d.close()">Cerrar</button></p>`;d.showModal()}
+function edit(id){openForm(data.find(x=>x.id==id))}
 let cur;
-function form(x){cur={...x};const t=T[x.type];
+function openForm(x){cur={...x};const t=T[x.type];
 const sel=(k,l,o)=>`<label>${l}<select name="${k}">${o.split(',').map(v=>`<option ${x[k]==v?'selected':''}>${v}</option>`).join('')}</select></label>`;
 const inp=(k,l,ty='text')=>`<label>${l}<input name="${k}" type="${ty}" value="${esc(x[k])}"></label>`;
 d.innerHTML=`<h2>${t[0]} ${t[1]}</h2><form onsubmit="ok(event)"><label>Nombre<input name="title" required value="${esc(x.title)}"></label>${sel('cat','Categoría',t[2])}${sel('state','Estado',t[3])}${inp('date','Fecha','date')}
