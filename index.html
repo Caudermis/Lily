@@ -1,0 +1,92 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lily</title>
+<meta name="claude:search" content="Lily es un panel de pareja en rosa pastel para guardar planes, películas, deseos, destinos, recuerdos, fechas y retos. Incluye calendario, buscador y sugerencia al azar.">
+<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#fdf0f4">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<style>
+:root{color-scheme:light;--bg:#fdf0f4;--card:#fff;--ink:#56343f;--soft:#8d6a76;--rose:#f6c3d3;--deep:#a8456a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.45 Quicksand,system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px 16px 100px}
+h1{font:700 3rem 'Dancing Script',cursive;color:var(--deep);margin:0}h2{font-size:1.1rem;margin:22px 0 8px}
+button,input,select,textarea{font:inherit;color:inherit;border:1.5px solid var(--rose);border-radius:12px;background:var(--card);padding:9px 12px}
+input,select,textarea{width:100%}button{cursor:pointer}.p{background:var(--deep);border-color:var(--deep);color:#fff;font-weight:700}
+.i{display:flex;gap:10px;align-items:center;background:var(--card);border-radius:16px;padding:12px;margin:8px 0;cursor:pointer;width:100%;text-align:left;border:0}
+.i img{width:52px;height:52px;object-fit:cover;border-radius:10px}.i small{display:block;color:var(--soft)}.i span:last-child{margin-left:auto}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g button{padding:18px 8px;border-radius:22px 22px 22px 6px;font-weight:700}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal button{padding:8px 0}.cal .e{background:var(--rose);font-weight:700}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:2px solid var(--rose);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1;border:0;padding:6px 0;font-size:.75rem}nav button.on{background:var(--rose);font-weight:700}
+dialog{border:0;border-radius:22px;width:min(94vw,460px);color:var(--ink);padding:18px}dialog::backdrop{background:#56343f77}
+label{display:block;margin-top:10px;font-size:.9rem}
+</style></head><body><main id="m"></main><nav id="n"></nav><dialog id="d"></dialog>
+<script>
+const T={plan:['🗓️','Planes','Cita,Ocio,Restaurante,Deporte,Escapada,Especial','Pendiente,En planificación,Programado,Realizado,Descartado'],
+cine:['🎬','Cine','Película,Serie','Pendiente,En curso,Visto'],
+deseo:['🎁','Deseos','Antojo,Capricho,Regalo,Producto,Experiencia','Pendiente,Conseguido'],
+destino:['📍','Destinos','Ciudad,Pueblo,País,Naturaleza,Monumento,Restaurante,Hotel','Pendiente,En planificación,Próxima visita,Visitado,Descartado'],
+recuerdo:['📷','Recuerdos','Viaje,Cita,Celebración,Momento','Vivido'],
+evento:['💗','Fechas','Cumpleaños,Aniversario,Evento,Otro','Activo'],
+reto:['🏁','Retos','Lugares,Comida,Cine,Otro','En curso,Completado']};
+const done=['Realizado','Visto','Conseguido','Visitado','Descartado','Completado'];
+let data=[];try{data=JSON.parse(localStorage.lily||'[]')}catch(e){}
+let view='inicio',q='',month=new Date(),pick;
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const db=supabase.createClient('https://nkfyqxktqlmqqayefvjw.supabase.co','sb_publishable_j0oSYnVTEIYduj0YN6PfpA_6CTFxbCO');
+let user;
+function cache(){try{localStorage.lily=JSON.stringify(data)}catch(e){}}
+async function save(a){cache();const{error}=await db.from('items').upsert(a.map(x=>({id:x.id,data:x})));if(error){msg('No se ha guardado. Revisa la conexión.');return false}return true}
+async function load(){const{data:r,error}=await db.from('items').select('data');if(error)return;data=r.map(x=>x.data);cache();if(!/INPUT|TEXTAREA/.test(document.activeElement.tagName))render()}
+function login(){$('#n').hidden=true;$('#m').innerHTML=`<h1>Lily</h1><form onsubmit="enter(event)"><label>Email<input name="email" type="email" required></label><label>Contraseña<input name="password" type="password" required></label><p><button class="p">Entrar</button></p></form>`}
+async function enter(e){e.preventDefault();const{error}=await db.auth.signInWithPassword(Object.fromEntries(new FormData(e.target)));if(error)return msg('Email o contraseña incorrectos, o sin conexión.');start()}
+async function start(){const{data:{session}}=await db.auth.getSession();if(!session)return login();user=session.user.email.split('@')[0];$('#n').hidden=false;render();load();db.channel('lily').on('postgres_changes',{event:'*',schema:'public',table:'items'},load).subscribe();addEventListener('focus',load)}
+async function out(){await db.auth.signOut();localStorage.removeItem('lily');location.reload()}
+function msg(t){$('#d').innerHTML=`<p>${t}</p><button onclick="d.close()">Cerrar</button>`;$('#d').open||$('#d').showModal()}
+const d=$('#d'),iso=x=>new Date(x-x.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const card=x=>`<button class="i" onclick="edit('${esc(x.id)}')">${x.img?`<img src="${esc(x.img)}" alt="">`:`<span>${T[x.type][0]}</span>`}<div><b>${esc(x.title)}</b><small>${esc([x.cat,x.state,x.date,x.goal?(x.prog||0)+'/'+x.goal:''].filter(Boolean).join(', '))}</small></div><span>${x.fav?'💖':''}</span></button>`;
+const list=(a,v='Aún no hay nada. Pulsa Añadir.')=>a.map(card).join('')||`<p>${v}</p>`;
+const pend=t=>data.filter(x=>x.type==t&&!done.includes(x.state));
+const next=()=>data.filter(x=>x.date>=iso(new Date())&&x.type!='recuerdo').sort((a,b)=>a.date.localeCompare(b.date));
+function go(v){view=v;q='';render();scrollTo(0,0)}
+function render(){let h;
+if(view=='inicio'){h=`<h1>Lily</h1><h2>Próximamente</h2>${list(next().slice(0,3),'Sin fechas a la vista.')}`;
+for(const t of['plan','cine','deseo','destino','recuerdo']){const a=(t=='recuerdo'?data.filter(x=>x.type==t):pend(t)).slice(-2).reverse();if(a.length)h+=`<h2>${T[t][1]}</h2>`+list(a)}
+h+=`<h2>¿Qué hacemos?</h2>${inspi()}`}
+else if(view=='col')h=`<h2>Colecciones</h2><input placeholder="Buscar en todo" value="${esc(q)}" oninput="q=this.value;find()"><div id="r"></div><div class="g">${Object.keys(T).map(t=>`<button onclick="go('${t}')">${T[t][0]}<br>${T[t][1]}</button>`).join('')}<button onclick="go('ins')">✨<br>Inspiración</button></div>`;
+else if(view=='cal'){const y=month.getFullYear(),m=month.getMonth(),pre=(new Date(y,m,1).getDay()+6)%7;
+h=`<div class="row"><button onclick="mv(-1)" aria-label="Mes anterior">‹</button><h2>${month.toLocaleDateString('es-ES',{month:'long',year:'numeric'})}</h2><button onclick="mv(1)" aria-label="Mes siguiente">›</button></div><div class="cal">${[...'LMXJVSD'].map(x=>`<b>${x}</b>`).join('')}${'<i></i>'.repeat(pre)}`;
+for(let i=1;i<=new Date(y,m+1,0).getDate();i++){const s=iso(new Date(y,m,i));h+=`<button class="${data.some(x=>x.date==s)?'e':''}" onclick="day('${s}')">${i}</button>`}
+h+=`</div><h2>Próximos</h2>${list(next(),'Sin fechas a la vista.')}`}
+else if(view=='ins')h=`<h2>Inspiración</h2>${inspi()}`;
+else if(view=='mas')h=`<h2>Favoritos</h2>${list(data.filter(x=>x.fav),'Marca algo como favorito.')}<h2>Copia de seguridad</h2><p><button onclick="out()">Cerrar sesión</button></p><textarea id="bk" rows="4" placeholder="Pega aquí una copia"></textarea><p class="row"><button onclick="bk.value=JSON.stringify(data);bk.select()">Crear copia</button><button onclick="imp()">Importar copia</button></p>`;
+else h=`<h2>${T[view][0]} ${T[view][1]}</h2>${list(data.filter(x=>x.type==view).sort((a,b)=>done.includes(a.state)-done.includes(b.state)||(b.date||'').localeCompare(a.date||'')))}`;
+$('#m').innerHTML=h;
+$('#n').innerHTML=[['inicio','🏠','Inicio'],['col','🗂️','Colecciones'],['add','➕','Añadir'],['cal','📅','Calendario'],['mas','⋯','Más']].map(([v,i,n])=>`<button class="${view==v?'on':''}" onclick="${v=='add'?'add()':`go('${v}')`}">${i}<br>${n}</button>`).join('')}
+function inspi(){const a=['plan','cine','destino'].flatMap(pend),x=a.find(x=>x.id==pick);return(x?card(x):'')+(a.length?`<button class="p" onclick="roll()">Sorpréndenos</button>`:'<p>Añade planes, pelis o destinos.</p>')}
+function roll(){const a=['plan','cine','destino'].flatMap(pend).filter(x=>a1(x));const b=a.length?a:['plan','cine','destino'].flatMap(pend);pick=b[Math.random()*b.length|0].id;render()}
+const a1=x=>x.id!=pick;
+function find(){$('#r').innerHTML=q?list(data.filter(x=>(x.title+' '+(x.notes||'')).toLowerCase().includes(q.toLowerCase())),'Sin resultados.'):''}
+function mv(n){month=new Date(month.getFullYear(),month.getMonth()+n,1);render()}
+function day(s){d.innerHTML=`<h2>${s}</h2>${list(data.filter(x=>x.date==s),'Nada este día.')}<button class="p" onclick="form({type:'evento',date:'${s}'})">Añadir fecha</button> <button onclick="d.close()">Cerrar</button>`;d.showModal()}
+function add(){if(T[view])return form({type:view});d.innerHTML=`<h2>Añadir</h2><div class="g">${Object.keys(T).map(t=>`<button onclick="form({type:'${t}'})">${T[t][0]} ${T[t][1]}</button>`).join('')}</div><p><button onclick="d.close()">Cerrar</button></p>`;d.showModal()}
+function edit(id){form(data.find(x=>x.id==id))}
+let cur;
+function form(x){cur={...x};const t=T[x.type];
+const sel=(k,l,o)=>`<label>${l}<select name="${k}">${o.split(',').map(v=>`<option ${x[k]==v?'selected':''}>${v}</option>`).join('')}</select></label>`;
+const inp=(k,l,ty='text')=>`<label>${l}<input name="${k}" type="${ty}" value="${esc(x[k])}"></label>`;
+d.innerHTML=`<h2>${t[0]} ${t[1]}</h2><form onsubmit="ok(event)"><label>Nombre<input name="title" required value="${esc(x.title)}"></label>${sel('cat','Categoría',t[2])}${sel('state','Estado',t[3])}${inp('date','Fecha','date')}
+<details><summary>Más detalles</summary><label>Notas<textarea name="notes">${esc(x.notes)}</textarea></label>${inp('place','Lugar o plataforma')}${inp('price','Precio aproximado (€)','number')}${inp('link','Enlace','url')}
+${x.type=='cine'?sel('r1','Nota de él (sobre 5)','-,1,2,3,4,5')+sel('r2','Nota de ella','-,1,2,3,4,5')+sel('rc','Nota conjunta','-,1,2,3,4,5'):''}${x.type=='reto'?inp('goal','Objetivo (número)','number')+inp('prog','Progreso','number'):''}
+<label>Foto<input type="file" accept="image/*" onchange="photo(this.files[0])"></label></details>
+${/^https?:\/\//.test(x.link)?`<p><a href="${esc(x.link)}" target="_blank" rel="noopener">Abrir enlace</a></p>`:''}
+${x.by?`<small>Añadido por ${esc(x.by)}</small>`:''}<label><input type="checkbox" name="fav" style="width:auto" ${x.fav?'checked':''}> Favorito</label>
+<p class="row"><button class="p">Guardar</button><button type="button" onclick="d.close()">Cancelar</button>${x.id?`<button type="button" onclick="del(this)">Eliminar</button>`:''}</p></form>`;d.open||d.showModal()}
+function photo(f){if(!f)return;const i=new Image,u=new FileReader;u.onload=()=>i.src=u.result;i.onload=()=>{const c=document.createElement('canvas'),k=Math.min(1,600/Math.max(i.width,i.height));c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);cur.img=c.toDataURL('image/jpeg',.7)};u.readAsDataURL(f)}
+function ok(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const x={...cur,...f,fav:!!f.fav,id:cur.id||crypto.randomUUID(),by:cur.by||user,edited:user,created:cur.created||new Date().toISOString()};const n=data.findIndex(y=>y.id==x.id);n<0?data.push(x):data[n]=x;d.close();render();save([x])}
+function del(b){if(!b.dataset.s){b.dataset.s=1;b.textContent='¿Seguro? Eliminar';return}db.from('items').delete().eq('id',cur.id).then(({error})=>{if(error)return msg('No se ha eliminado.');data=data.filter(x=>x.id!=cur.id);cache();d.close();render()})}
+async function imp(){try{const a=JSON.parse($('#bk').value);if(!Array.isArray(a)||!a.every(x=>x&&x.id&&T[x.type]))throw 0;const m=new Map([...data,...a].map(x=>[x.id,x]));data=[...m.values()];render();if(await save(a))msg('Copia importada.')}catch(e){msg('Ese texto no es una copia de Lily.')}}
+start();if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
